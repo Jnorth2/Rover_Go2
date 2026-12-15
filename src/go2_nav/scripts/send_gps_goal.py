@@ -7,18 +7,15 @@ Send the Go2 to a GPS waypoint through Nav2.
     ros2 run go2_nav send_gps_goal.py --lat 44.56740 --lon -123.27420
 
 The waypoint is converted to the map frame with the map ↔ GPS alignment that
-go2_map_ui maintains (http://localhost:8080/georef), so the map UI must be
-running and show "Localized" (≈3 m of travel with GPS fixes). With --forward,
+georef_node.py publishes on the robot (/georef, after ≈3 m of travel with GPS
+fixes; navigation.launch.py with_gps:=true). With --forward,
 the waypoint's lat/lon is computed from the current localized pose and heading.
 
 The robot only moves if go2_joy_teleop is ready (□ sit → stand done) and Nav2
 control is enabled (△). Ctrl+C cancels the goal.
 """
 import argparse
-import json
 import math
-import urllib.error
-import urllib.request
 
 import rclpy
 import tf2_ros
@@ -27,31 +24,9 @@ from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.time import Time
+from std_msgs.msg import String
 
-EARTH_R = 6378137.0
-
-
-class Georef:
-    """east/north = R(theta) * map_xy + t, on a local plane around (lat0, lon0)."""
-
-    def __init__(self, g):
-        self.lat0, self.lon0 = g['origin_lat'], g['origin_lon']
-        self.th, self.tx, self.ty = g['theta'], g['tx'], g['ty']
-        self.rms = g['rms']
-
-    def map_to_ll(self, x, y):
-        c, s = math.cos(self.th), math.sin(self.th)
-        e, n = c * x - s * y + self.tx, s * x + c * y + self.ty
-        lat = self.lat0 + math.degrees(n / EARTH_R)
-        lon = self.lon0 + math.degrees(e / (EARTH_R * math.cos(math.radians(self.lat0))))
-        return lat, lon
-
-    def ll_to_map(self, lat, lon):
-        e = math.radians(lon - self.lon0) * EARTH_R * math.cos(math.radians(self.lat0))
-        n = math.radians(lat - self.lat0) * EARTH_R
-        e, n = e - self.tx, n - self.ty
-        c, s = math.cos(-self.th), math.sin(-self.th)
-        return c * e - s * n, s * e + c * n
+from go2_nav.geo import Georef, LATCHED
 
 
 def main():
@@ -59,31 +34,27 @@ def main():
     ap.add_argument('--forward', type=float, default=10.0, help='metres straight ahead (default 10)')
     ap.add_argument('--lat', type=float, help='waypoint latitude (overrides --forward)')
     ap.add_argument('--lon', type=float, help='waypoint longitude')
-    ap.add_argument('--ui', default='http://localhost:8080', help='go2_map_ui address')
     ap.add_argument('--yes', action='store_true', help="don't ask for confirmation")
     args, ros_args = ap.parse_known_args()
     if (args.lat is None) != (args.lon is None):
         ap.error('--lat and --lon go together')
 
-    try:
-        with urllib.request.urlopen(args.ui.rstrip('/') + '/georef', timeout=3) as r:
-            g = json.load(r)
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f'Map UI at {args.ui} has no /georef (HTTP {e.code}): it was started '
-                         'before that was added. Restart go2_map_ui (or the groundstation launch).')
-    except urllib.error.URLError as e:
-        raise SystemExit(f'Map UI not reachable at {args.ui} ({e.reason}). Start the groundstation '
-                         'launch or: ros2 run go2_nav go2_map_ui.py')
-    if not g.get('aligned'):
-        raise SystemExit(f"Map ↔ GPS alignment not ready ({g.get('pairs', 0)} fixes). "
-                         'Drive ~3 m with GPS until the map UI shows "Localized".')
-    geo = Georef(g)
-
     rclpy.init(args=ros_args)
     node = Node('send_gps_goal')
+    georef = []
+    node.create_subscription(String, 'georef', lambda m: georef.append(m.data), LATCHED)
     buf = tf2_ros.Buffer()
     tf2_ros.TransformListener(buf, node)
-    map_frame = g.get('map_frame', 'map')
+    for _ in range(50):
+        if georef:
+            break
+        rclpy.spin_once(node, timeout_sec=0.1)
+    if not georef:
+        raise SystemExit('No /georef: is navigation.launch.py running with with_gps:=true?')
+    geo = Georef.from_json(georef[-1])
+    if geo is None:
+        raise SystemExit('Map ↔ GPS alignment not ready. Drive ~3 m with GPS.')
+    map_frame = geo.map_frame
 
     # Current localized pose
     tf = None
@@ -154,7 +125,7 @@ def main():
 
 
 def _enu_delta(geo, x0, y0, x1, y1):
-    c, s = math.cos(geo.th), math.sin(geo.th)
+    c, s = math.cos(geo.theta), math.sin(geo.theta)
     dx, dy = x1 - x0, y1 - y0
     return c * dx - s * dy, s * dx + c * dy   # (east, north)
 

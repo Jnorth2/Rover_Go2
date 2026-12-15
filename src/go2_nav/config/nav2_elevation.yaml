@@ -1,0 +1,18 @@
+# Added on top of go2_nav's nav2_params.yaml by navigation.launch.py with
+# use_elevation_prior:=true: the same global costmap plus the terrain prior.
+# Slope thresholds are launch arguments of go2_elevation's elevation_prior.launch.py.
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      # After the live layers, before inflation, so lethal slopes are inflated too
+      plugins: ["static_layer", "obstacle_layer", "elevation_layer", "inflation_layer"]
+      elevation_layer:
+        plugin: "go2_elevation::ElevationLayer"
+        enabled: true
+        map_topic: /elevation_prior
+        # Least cost (0-252) of ground the robot hasn't seen but the survey has. The
+        # survey is bare earth, without buildings and trees, so seen ground is preferred.
+        unknown_cost: 50
+        # Lethal slopes this close to the robot count as merely steep, so that a survey
+        # that is a little off can't lock the robot in (m)
+        robot_clear_radius: 1.0

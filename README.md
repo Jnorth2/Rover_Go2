@@ -193,13 +193,69 @@ ros2 launch go2_nav groundstation_navigation.launch.py
 The camera feed is not part of the groundstation launch; view it with
 `groundstation/camera_gstreamer.sh`.
 
-The groundstation launch also serves a **campus map** at http://localhost:8080
-(Leaflet, OpenStreetMap or satellite, centered on Merryfield Hall). The robot and
-its trail come from localization (TF `map → base_link`). GPS is only used to place
-the map frame on the earth: fixes (±0.3 m or better) are paired with the
-localized antenna position (`map → gps`) and a rotation + offset is fitted once
-the robot has covered ~3 m. Disable with `use_map_ui:=false`, or run it alone with
+Everything the robot needs runs on the Jetson; the laptop only shows data and sends
+commands.
+
+The groundstation launch also serves a **web map** at http://localhost:8080, with a button
+for each area prepared by [go2_elevation](src/go2_elevation/README.md). Without internet it
+switches to the maps stored by that package's `fetch_map.py`. The robot and its trail
+come from localization (TF `map → base_link`). GPS is only used to place the map frame on
+the earth: `georef_node.py` on the robot pairs fixes (±0.3 m or better) with the localized
+antenna position (`map → gps`) and fits a rotation + offset once the robot has covered
+~3 m. Disable the map with `use_map_ui:=false`, or run it alone with
 `ros2 run go2_nav go2_map_ui.py`.
+
+#### Routes on the map
+
+1. Wait for "Localized" (drive ~3 m with GPS, `with_gps:=true` on the Jetson).
+2. Set the goal: type a GPS point (`44.56726, -123.27433` or `44°34'02.1"N 123°16'27.6"W`)
+   or use **Goal on map** and click.
+3. Click the map to add waypoints in walking order. Drag a marker to move it, click a
+   leg to insert a waypoint, × to remove one.
+4. **Go** starts the route, **Stop** halts the robot; Go again continues from the next
+   waypoint. The robot must be standing (□) with Nav2 allowed (△), as for any Nav2 goal.
+
+Waypoints are suggestions; only the goal has to be reached. The robot heads straight for
+the next waypoint from wherever it is, and moves on once it is within 3 m
+(`waypoint_radius`), has gone past it at up to 25 m to the side
+(`waypoint_pass_distance`), or Nav2 finds no way to it. If the goal itself is inside an
+obstacle, the robot stops at the nearest reachable spot within 3 m (planner `tolerance`
+in `nav2_params.yaml`) and the page says how far off it is.
+
+With **Strict waypoints** checked, the robot keeps to the lines between points as far as
+obstacles allow and has to get within 1.5 m (`strict_waypoint_radius`) of every waypoint.
+If it can't reach one, it stops there and the page says so.
+
+**Slope** colours the map by how steep the ground is (from 5° up), to help place waypoints.
+It needs [go2_elevation](src/go2_elevation/README.md) built on the laptop and its terrain
+data. It is only a picture: the planner avoids steep ground only
+with `use_elevation_prior:=true`, described there. Zoomed out, each pixel shows the steepest
+of several spots, so zoom in to judge a path.
+
+**Buildings** shows or hides the buildings on the Terrain and Satellite maps. (The Streets
+map has them painted in.) This too only changes the picture, not where the robot goes.
+
+**3D** opens the place you are looking at in 3D: the surveyed ground with the same maps and
+slope colours on it, buildings, and the robot with its trail, route and planned path. Drag to
+move, right-drag to turn and tilt, scroll to zoom; point at the ground to read its position
+and height. It is only for looking; place, start and stop routes on the 2D map. It works
+without internet and needs the data from `fetch_map.py`.
+
+Nothing knows about streets, crossings, water or drop-offs, and Nav2 only avoids what
+the lidar sees. Even strict waypoints don't keep the robot on a path, since it still
+walks around obstacles: where it must not stray, walk
+with it and keep the joystick in hand.
+
+The global costmap is a 40 m window that moves with the robot, and Nav2 refuses goals
+outside it. So `route_node.py` on the robot walks the route as a chain of `NavigateToPose`
+goals at most 16 m ahead (`route_lookahead`). Goals sent from RViz have to be within 20 m
+of the robot.
+
+**If the laptop drops out**, the robot stops after 5 s; press Go to continue once it is
+back. To let the robot finish its route without the laptop, launch it with
+`route_link_timeout:=0`. While the link is down, neither Stop nor the joystick reaches the
+robot then, so only do this with someone beside it who can stop it. RTK corrections also
+come through the laptop, so the position slowly gets worse without it.
 
 Each run starts a **new map** (`~/.ros/rtabmap.db` is deleted on startup). To keep
 mapping into the previous database pass `delete_db_on_start:=false`. The same
@@ -210,7 +266,8 @@ default applies to `mapping.launch.py`.
 1. Press **□** twice (sit, then stand). The teleop only sends motion commands
    after its own stand-up / balance-stand sequence.
 2. Drive with the sticks to build some map, or straight away use **Nav2 Goal**
-   (or **2D Goal Pose**) in RViz. Goals may be in unexplored (unknown) space.
+   (or **2D Goal Pose**) in RViz. Goals may be in unexplored (unknown) space, up to
+   20 m away.
 3. Any stick input overrides Nav2 while held. **△** blocks / re-allows Nav2
    commands entirely (the robot stops when blocked). If `/joy` stops arriving
    (link loss), the sticks count as centred.
@@ -236,7 +293,9 @@ rest so the TF tree is complete when the costmaps activate.
 |----------|---------|-------------|
 | `delete_db_on_start` | `true` | Fresh RTAB-Map database each run |
 | `use_camera` | `true` | D435 driver, RGB-D in RTAB-Map and visual odometry in the EKF |
-| `with_gps` | `false` | RTK GPS rover + RTK-fixed fixes as RTAB-Map position priors (`rtabmap_gps.yaml`) |
+| `with_gps` | `false` | RTK GPS rover, map ↔ GPS alignment (`/georef`) and GPS routes |
+| `route_link_timeout` | `5.0` | Stop a GPS route when the laptop hasn't been heard for this long (s); `0` = finish without it |
+| `use_elevation_prior` | `false` | Terrain slope from lidar surveys in the global costmap ([go2_elevation](src/go2_elevation/README.md)); needs `with_gps` |
 | `params_file` | `go2_nav/config/nav2_params.yaml` | Nav2 parameters |
 | `nav2_start_delay` | `5.0` | Seconds before Nav2 starts |
 | `lidar_min_range` | `0.5` | Drop lidar returns closer than this to the sensor (m); `0` disables |
@@ -248,13 +307,13 @@ collision monitor.
 ### Jetson dependencies
 
 ```bash
-sudo apt install ros-jazzy-navigation2 ros-jazzy-rtabmap-ros
+sudo apt install ros-jazzy-navigation2 ros-jazzy-rtabmap-ros ros-jazzy-geographic-msgs python3-scipy
 ```
 
 After pulling, rebuild so the new launch and config files are installed:
 
 ```bash
-colcon build --symlink-install --packages-select go2_nav go2_control
+colcon build --symlink-install --packages-select go2_control_interface go2_elevation go2_nav go2_control
 ```
 
 ## Groundstation laptop setup
@@ -328,6 +387,10 @@ Zenoh port       7447             (TCP, both sides)
 | `launch/groundstation_navigation.launch.py` | Groundstation: RViz + joystick |
 | `launch/mapping.launch.py` | Go2: camera, EKF, description, RTAB-Map only |
 | `launch/groundstation_mapping.launch.py` | Groundstation: RViz for mapping only |
+| `scripts/go2_map_ui.py` | Groundstation: web map, shows the robot and sends waypoint routes |
+| `web/3d.html`, `web/3d.js` | 3D view of the web map |
+| `scripts/georef_node.py` | Go2: how the map frame lies on the earth → `/georef` |
+| `scripts/route_node.py` | Go2: walks the routes through Nav2 (`/route/...`) |
 | `config/nav2_params.yaml` | Nav2 parameters |
 | `config/rtabmap_mapping.yaml`, `config/rtabmap_camera.yaml` | RTAB-Map parameters |
 | `config/groundstation_navigation.rviz` | RViz layout with Nav2 panel and goal tools |

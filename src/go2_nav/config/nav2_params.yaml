@@ -222,6 +222,13 @@ global_costmap:
       global_frame: map
       robot_base_frame: base_link
       transform_tolerance: 0.5
+      # A window that moves with the robot, so a long route doesn't grow the costmap
+      # (and the cost of planning in it) without limit. Goals must lie inside it, i.e.
+      # within 20 m of the robot; route_node splits its routes accordingly
+      # (route_lookahead).
+      rolling_window: true
+      width: 40
+      height: 40
       # Matches RTAB-Map Grid/CellSize
       resolution: 0.05
       footprint: "[[0.38, 0.22], [0.38, -0.22], [-0.38, -0.22], [-0.38, 0.22]]"
@@ -275,7 +282,10 @@ planner_server:
     costmap_update_timeout: 1.0
     GridBased:
       plugin: "nav2_navfn_planner::NavfnPlanner"
-      tolerance: 0.5
+      # A goal inside an obstacle is replaced by the nearest reachable spot within this
+      # distance (m). Generous, because points placed on the web map are picked without
+      # seeing what is there.
+      tolerance: 3.0
       use_astar: false
       allow_unknown: true
 

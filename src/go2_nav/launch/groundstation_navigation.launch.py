@@ -27,7 +27,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'use_map_ui', default_value='true',
             choices=['true', 'false'],
-            description='Serve the campus map UI (robot + trail from localization) at '
+            description='Serve the web map (robot, trail and waypoint routes) at '
                         'http://localhost:8080',
         ),
         DeclareLaunchArgument(
@@ -45,8 +45,8 @@ def generate_launch_description():
             parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
         ),
 
-        # Campus map: robot and trail from TF map → base_link, georeferenced by fitting
-        # the map frame to GPS fixes (GPS itself is never drawn)
+        # Web map: shows the robot and its trail, and sends routes to route_node on the
+        # robot. Its heartbeat keeps those routes going (route_link_timeout).
         Node(
             package='go2_nav',
             executable='go2_map_ui.py',

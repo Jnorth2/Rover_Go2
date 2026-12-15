@@ -1,0 +1,5 @@
+<library path="elevation_layer">
+  <class type="go2_elevation::ElevationLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>Terrain slope from an elevation survey as a prior cost.</description>
+  </class>
+</library>

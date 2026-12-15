@@ -6,15 +6,20 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(ament_cmake_python REQUIRED)
 
 install(PROGRAMS
   scripts/cloud_restamp_node.py
+  scripts/georef_node.py
   scripts/go2_map_ui.py
+  scripts/route_node.py
   scripts/send_gps_goal.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
-install(DIRECTORY launch config
+ament_python_install_package(${PROJECT_NAME})
+
+install(DIRECTORY launch config web
   DESTINATION share/${PROJECT_NAME}
 )
 

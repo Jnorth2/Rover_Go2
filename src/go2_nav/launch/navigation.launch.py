@@ -1,8 +1,10 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -30,6 +32,15 @@ def generate_launch_description():
     """
     use_sim_time = LaunchConfiguration('use_sim_time')
     params_file = LaunchConfiguration('params_file')
+    # Terrain prior on top of params_file. With use_elevation_prior:=false params_file
+    # is loaded a second time instead, which changes nothing.
+    elevation_params = PythonExpression([
+        "'", PathJoinSubstitution([
+            FindPackageShare('go2_nav'), 'config', 'nav2_elevation.yaml',
+        ]),
+        "' if '", LaunchConfiguration('use_elevation_prior'), "' == 'true' else '",
+        params_file, "'",
+    ])
 
     # Same remaps as nav2_bringup: controller and behaviors feed the velocity
     # smoother, whose output goes through the collision monitor to /cmd_vel.
@@ -57,7 +68,7 @@ def generate_launch_description():
             output='screen',
             respawn=True,
             respawn_delay=2.0,
-            parameters=[params_file, {'use_sim_time': use_sim_time}],
+            parameters=[params_file, elevation_params, {'use_sim_time': use_sim_time}],
             remappings=nav2_remaps.get(name, tf_remaps),
         )
         for name in NAV2_NODES
@@ -95,8 +106,21 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'with_gps', default_value='false',
             choices=['true', 'false'],
-            description='Start the RTK GPS rover and use RTK-fixed solutions as '
-                        'RTAB-Map position priors (rtabmap_gps.yaml)',
+            description='Start the RTK GPS rover, align the map with GPS (/georef) and '
+                        'accept GPS routes from the groundstation web map',
+        ),
+        DeclareLaunchArgument(
+            'use_elevation_prior', default_value='false',
+            choices=['true', 'false'],
+            description='Add terrain slope from lidar surveys to the global costmap '
+                        '(go2_elevation). Needs with_gps:=true and the terrain data '
+                        'in ~/.ros/go2_elevation on this machine',
+        ),
+        DeclareLaunchArgument(
+            'route_link_timeout', default_value='5.0',
+            description='Stop a GPS route when the groundstation has not been heard for '
+                        'this long (s). 0 = finish the route without it; nothing on the '
+                        'laptop can stop the robot while the link is down',
         ),
         DeclareLaunchArgument(
             'params_file',
@@ -160,6 +184,40 @@ def generate_launch_description():
                 ('ground', '/utlidar/ground'),
                 ('obstacles', '/utlidar/obstacles'),
             ],
+        ),
+
+        # How the map frame lies on the earth, from GPS fixes and localization → /georef
+        Node(
+            package='go2_nav',
+            executable='georef_node.py',
+            name='georef',
+            output='screen',
+            parameters=[{'use_sim_time': use_sim_time}],
+            condition=IfCondition(LaunchConfiguration('with_gps')),
+        ),
+
+        # Walks the GPS routes sent from the groundstation's web map (/route/...)
+        Node(
+            package='go2_nav',
+            executable='route_node.py',
+            name='route_follower',
+            output='screen',
+            parameters=[{
+                'use_sim_time': use_sim_time,
+                'link_timeout': ParameterValue(
+                    LaunchConfiguration('route_link_timeout'), value_type=float),
+            }],
+            condition=IfCondition(LaunchConfiguration('with_gps')),
+        ),
+
+        # Terrain slope around the robot → /elevation_prior, for the global costmap
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource([
+                PathJoinSubstitution([
+                    FindPackageShare('go2_elevation'), 'launch', 'elevation_prior.launch.py',
+                ]),
+            ]),
+            condition=IfCondition(LaunchConfiguration('use_elevation_prior')),
         ),
 
         TimerAction(

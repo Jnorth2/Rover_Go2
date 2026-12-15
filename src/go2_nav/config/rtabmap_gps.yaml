@@ -6,12 +6,14 @@
 # RTK-fixed solutions so a float or single-point fix can't drag the map.
 rtabmap:
   ros__parameters:
-    # Use GPS fixes as position priors in graph optimization (g2o / GTSAM only).
-    # Each node is pulled toward its GPS position, weighted by the fix covariance
-    # (u-blox hAcc/vAcc), which anchors the map to east-north-up around the first
-    # fix and removes long-range drift. Heading comes from fitting the trajectory
-    # to the GPS track, so no magnetometer or dual antenna is needed.
-    Optimizer/PriorsIgnored: "false"
+    # GPS fixes are NOT used as position priors in graph optimization. RTAB-Map
+    # applies the fix altitude as an absolute z constraint (the map ended up at
+    # z ≈ 55 m, the GPS altitude, and tilted 39° to reach it), and rtabmap_ros
+    # collapses the fix covariance to one value, so z can't be loosened on its own.
+    # Nav2 plans at z = 0 in map, so a lifted/tilted map breaks MPPI ("Resulting
+    # plan has 0 poses"). GPS georeferencing for waypoints and the campus map is
+    # done in georef_node instead. Set "false" only with a fix for the altitude.
+    Optimizer/PriorsIgnored: "true"
 
     # Only consider loop closures within RGBD/LocalRadius of the current GPS
     # position (default true; set explicitly since it matters in open fields where

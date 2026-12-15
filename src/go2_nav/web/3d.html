@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go2 Map 3D</title>
+<link rel="icon" href="data:,">
+<script type="importmap">{ "imports": { "three": "./three/three.module.js" } }</script>
+<style>
+  :root { --bg:#ffffff; --fg:#1d1d1f; --muted:#6b6b70; --panel:rgba(255,255,255,.94); --accent:#d73f09; --route:#1a66d6; --ok:#1a7f37; --warn:#b35900; --line:#e2e2e6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141416; --fg:#ececef; --muted:#9a9aa2; --panel:rgba(28,28,31,.94); --ok:#4cc26b; --warn:#f0a23b; --line:#333338; } }
+  html,body { margin:0; height:100%; overflow:hidden; background:#cfdde8; color:var(--fg); font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  canvas { position:absolute; inset:0; display:block; touch-action:none; }
+  #panel { position:absolute; top:12px; left:12px; background:var(--panel); border:1px solid var(--line); border-radius:10px;
+           padding:10px 12px; width:270px; max-width:calc(100vw - 48px); max-height:calc(100vh - 48px); overflow-y:auto; box-sizing:border-box;
+           box-shadow:0 2px 10px rgba(0,0,0,.15); }
+  h1 { font-size:15px; margin:0 0 6px; }
+  .btns { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; align-items:center; }
+  .btns > span { color:var(--muted); min-width:56px; }
+  button { font:inherit; padding:4px 10px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
+  button:hover:enabled { border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  button[aria-pressed=true] { background:var(--route); border-color:var(--route); color:#fff; }
+  #status { font-weight:600; margin:0 0 4px; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); }
+  .small { margin-top:8px; color:var(--muted); font-size:12px; }
+  .key { display:flex; gap:10px; flex-wrap:wrap; color:var(--fg); }
+  .key i { display:inline-block; width:12px; height:12px; margin-right:4px; border-radius:3px; vertical-align:-1px; }
+  [hidden] { display:none !important; }
+  #foot { position:absolute; right:0; bottom:0; background:var(--panel); padding:2px 8px; font-size:12px; color:var(--muted); }
+  #at { color:var(--fg); font-variant-numeric:tabular-nums; }
+  #north svg { width:14px; height:14px; vertical-align:-2px; }
+</style></head><body>
+<div id="panel">
+  <h1>3D map</h1>
+  <div id="status" class="warn">Loading…</div>
+  <div class="btns" id="areas"></div>
+  <div class="btns"><button id="robot" disabled>Go to robot</button><button id="north" title="Turn the view north"><svg viewBox="-7 -7 14 14"><path id="needle" d="M0,-7 L4,6 L0,3 L-4,6 Z" fill="currentColor"/></svg> North</button></div>
+  <div class="btns"><span>Map</span><button id="terrain">Terrain</button><button id="satellite">Satellite</button></div>
+  <div class="btns"><span>Show</span><button id="slope">Slope</button><button id="buildings">Buildings</button></div>
+  <div class="btns"><span>Height</span><button data-exag="1">×1</button><button data-exag="2">×2</button><button data-exag="3">×3</button></div>
+  <div class="small key" id="slope-key" hidden></div>
+  <div class="small key" id="building-key" hidden>
+    <span><i style="background:#cdbfb2"></i>measured height</span><span><i style="background:#9fb4cc"></i>height unknown, drawn 4 m</span></div>
+  <div class="small">Drag to move, right-drag or Ctrl-drag to turn and tilt, scroll to zoom. View only: routes are placed, started and stopped on the 2D map.</div>
+</div>
+<div id="foot"><span id="at"></span> <span id="credit"></span></div>
+<script type="module" src="./3d.js"></script>
+</body></html>

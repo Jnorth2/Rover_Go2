@@ -1,0 +1,57 @@
+# Areas fetch_dem.py prepares. bbox is [west, south, east, north] in degrees.
+# resolution is the ground cell size in metres: the finest the sources really have.
+# Sources are used in order; later ones only fill what earlier ones don't cover.
+#
+# source types
+#   arcgis:  ImageServer URL (exportImage), pixel = native cell size in its own units,
+#            z_scale = elevation units → metres
+#   tnm:     USGS National Map dataset name, match = text the product title must contain
+#   cog:     URL of one cloud-optimized GeoTIFF (only the needed blocks are read)
+#
+# surface (optional): the survey's first-hit elevations, with roofs, in the same format as a
+# source. fetch_map.py takes the heights of the buildings for the 3D map from it.
+#
+# imagery (optional): XYZ tiles fetch_map.py may download for offline use, and the finest
+# zoom they have. Only put services here that allow that; OpenStreetMap's and Esri's don't.
+
+corvallis:
+  label: Corvallis, Oregon
+  # City, Bald Hill, McDonald-Dunn forest, Willamette river flats
+  bbox: [-123.40, 44.49, -123.20, 44.68]
+  imagery: {url: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}", max_zoom: 16}
+  surface:
+    arcgis: https://gis.dogami.oregon.gov/arcgis/rest/services/lidar/DIGITAL_SURFACE_MODEL_MOSAIC/ImageServer
+    pixel: 6.0        # every other cell is enough
+    z_scale: 0.3048
+  resolution: 0.9144
+  sources:
+    # Oregon state lidar (DOGAMI), 3 ft bare earth; newest survey on top (2023 in town)
+    - arcgis: https://gis.dogami.oregon.gov/arcgis/rest/services/lidar/DIGITAL_TERRAIN_MODEL_MOSAIC/ImageServer
+      pixel: 3.0
+      z_scale: 0.3048
+
+mdrs:
+  label: Mars Desert Research Station, Utah (University Rover Challenge)
+  # MDRS and Cow Dung Road, west to Factory Butte, east to Hanksville
+  bbox: [-110.92, 38.34, -110.69, 38.47]
+  imagery: {url: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}", max_zoom: 16}
+  resolution: 0.5
+  sources:
+    - tnm: Original Product Resolution (OPR) Digital Elevation Model (DEM)
+      match: UT_StateWide_2018_A18      # 0.5 m
+    - tnm: Digital Elevation Model (DEM) 1 meter
+      match: UT_WestEast_B22            # 1 m
+    - tnm: Digital Elevation Model (DEM) 1 meter
+      match: UT_StatewideSouth_2020_A20 # 1 m
+
+drumheller:
+  label: Drumheller, Alberta (Canadian International Rover Challenge)
+  # The whole municipality: Horsethief Canyon and Nacmine to Wayne, Rosedale, East Coulee
+  bbox: [-112.90, 51.30, -112.42, 51.55]
+  surface: {cog: "https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-1m/3_3-mosaic-1m-dsm.tif"}
+  resolution: 1.0
+  sources:
+    - cog: https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-1m/3_3-mosaic-1m-dtm.tif
+    # Farmland in the corners that no lidar survey covers
+    - cog: https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-2m/3_3-mosaic-2m-dtm.tif
+    - cog: https://canelevation-dem.s3.ca-central-1.amazonaws.com/mrdem-30/mrdem-30-dtm.tif   # 30 m

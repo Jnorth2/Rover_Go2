@@ -1,0 +1,8 @@
+# Walk a route from the robot's position. The last point is the goal.
+geographic_msgs/GeoPoint[] points
+# false: waypoints only say which way to go. true: every waypoint has to be reached.
+bool strict
+---
+bool success
+# Why it didn't start
+string message
