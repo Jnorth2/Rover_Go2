@@ -226,7 +226,9 @@ With **Strict waypoints** checked, the robot keeps to the lines between points a
 obstacles allow and has to get within 1.5 m (`strict_waypoint_radius`) of every waypoint.
 If it can't reach one, it stops there and the page says so.
 
-**Slope** colours the map by how steep the ground is (from 5° up), to help place waypoints.
+**Slope** shows how steep the ground is as a heat map, from pale yellow (flat) to dark red
+(45° and more), to help place waypoints. Small slopes get more of the colours, so a
+difference between 2° and 5° shows.
 It needs [go2_elevation](src/go2_elevation/README.md) built on the laptop and its terrain
 data. It is only a picture: the planner avoids steep ground only
 with `use_elevation_prior:=true`, described there. Zoomed out, each pixel shows the steepest

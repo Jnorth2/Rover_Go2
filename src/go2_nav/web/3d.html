@@ -37,11 +37,12 @@
   <div class="btns"><span>Map</span><button id="terrain">Terrain</button><button id="satellite">Satellite</button></div>
   <div class="btns"><span>Show</span><button id="slope">Slope</button><button id="buildings">Buildings</button></div>
   <div class="btns"><span>Height</span><button data-exag="1">×1</button><button data-exag="2">×2</button><button data-exag="3">×3</button></div>
-  <div class="small key" id="slope-key" hidden></div>
+  <div class="small" style="color:var(--fg)" id="slope-key" hidden></div>
   <div class="small key" id="building-key" hidden>
     <span><i style="background:#cdbfb2"></i>measured height</span><span><i style="background:#9fb4cc"></i>height unknown, drawn 4 m</span></div>
   <div class="small">Drag to move, right-drag or Ctrl-drag to turn and tilt, scroll to zoom. View only: routes are placed, started and stopped on the 2D map.</div>
 </div>
 <div id="foot"><span id="at"></span> <span id="credit"></span></div>
+<script src="./slope_legend.js"></script>
 <script type="module" src="./3d.js"></script>
 </body></html>

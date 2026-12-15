@@ -573,12 +573,7 @@ $('north').onclick = () => {
   camera.position.set(t.x, camera.position.y, t.z + Math.max(flat, .01));
   dirty = true;
 };
-$('slope-key').replaceChildren(...info.slopeColors.filter(([deg, c]) => c[3] && deg < 90).map(([deg, c], i, all) => {
-  const el = document.createElement('span'), swatch = document.createElement('i');
-  swatch.style.background = `rgb(${c.slice(0, 3)})`;
-  el.append(swatch, `${deg}°${i === all.length - 1 ? '+' : ''}`);
-  return el;
-}));
+slopeLegend($('slope-key'), info.slopeColors);
 for (const a of info.areas) {
   const b = document.createElement('button');
   b.textContent = a.name;

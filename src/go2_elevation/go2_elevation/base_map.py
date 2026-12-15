@@ -7,7 +7,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from go2_elevation.slope_grid import tile_bounds, tile_samples
+from go2_elevation.slope_grid import bilinear, tile_bounds, tile_samples
 
 BIN = 1000.0    # Mercator metres; size of the squares features are looked up by
 # Road class: first zoom it is drawn at, width in metres
@@ -134,19 +134,8 @@ class BaseMap:
     # ---------------------------------------------------------------- 3D
     def height_at(self, x, y):
         """Elevation in metres at arrays of Web Mercator x, y (bilinear), NaN where unknown."""
-        c = (x - self.meta['x0']) / self.meta['cell'] - 0.5
-        r = (self.meta['y1'] - y) / self.meta['cell'] - 0.5
-        H, W = self.height.shape
-        inside = (c >= -0.5) & (c <= W - 0.5) & (r >= -0.5) & (r <= H - 0.5)
-        c, r = np.clip(c, 0, W - 1.001), np.clip(r, 0, H - 1.001)
-        ci, ri = c.astype(int), r.astype(int)
-        fc, fr = c - ci, r - ri
-        z = 0.0
-        for dr, dc, w in ((0, 0, (1 - fr) * (1 - fc)), (0, 1, (1 - fr) * fc),
-                          (1, 0, fr * (1 - fc)), (1, 1, fr * fc)):
-            code = self.height[ri + dr, ci + dc]
-            z = z + w * np.where(code == NO_HEIGHT, np.nan, code)
-        return np.where(inside, self.meta['elevation'][0] + z * height_step(self.meta), np.nan)
+        return (self.meta['elevation'][0]
+                + bilinear(self.height, self.meta, NO_HEIGHT, x, y) * height_step(self.meta))
 
     def height_tile(self, z, x, y):
         """Elevations on the corners of 64 x 64 cells, float32, from the north-west; or None."""

@@ -209,6 +209,7 @@ PAGE = r"""<!doctype html>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/leaflet/leaflet.css">
 <script src="/leaflet/leaflet.js"></script>
+<script src="/slope_legend.js"></script>
 <style>
   :root { --bg:#ffffff; --fg:#1d1d1f; --muted:#6b6b70; --panel:rgba(255,255,255,.94); --accent:#d73f09; --route:#1a66d6; --ok:#1a7f37; --warn:#b35900; --line:#e2e2e6; }
   @media (prefers-color-scheme: dark) { :root { --bg:#141416; --fg:#ececef; --muted:#9a9aa2; --panel:rgba(28,28,31,.94); --ok:#4cc26b; --warn:#f0a23b; --line:#333338; } }
@@ -234,8 +235,7 @@ PAGE = r"""<!doctype html>
   input { font:inherit; flex:1; min-width:0; padding:4px 8px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
   #offline { margin-top:8px; color:var(--warn); font-size:12px; }
   #slope-info { margin-top:8px; color:var(--muted); font-size:12px; }
-  #slope-legend { display:flex; gap:10px; margin-bottom:2px; color:var(--fg); }
-  #slope-legend i { display:inline-block; width:12px; height:12px; margin-right:4px; border-radius:3px; vertical-align:-1px; }
+  #slope-legend { color:var(--fg); }
   #strict-row { display:flex; align-items:center; gap:6px; margin-top:8px; cursor:pointer; }
   #strict { flex:none; margin:0; accent-color:var(--route); }
   #strict-help { color:var(--muted); font-size:12px; }
@@ -407,13 +407,8 @@ $('view3d').onclick = () => {
 };
 if (!__HAS_3D__) { $('view3d').disabled = true; $('view3d').title = 'Run go2_elevation\'s fetch_map.py, then restart the map page'; }
 
-$('slope-legend').replaceChildren(...SLOPE.filter(([deg, c]) => c[3] && deg < 90).map(([deg, c], i, shown) => {
-  const el = document.createElement('span'), box = document.createElement('i');
-  box.style.background = `rgb(${c.slice(0, 3)})`;
-  el.append(box, `${deg}°${i === shown.length - 1 ? '+' : ''}`);
-  return el;
-}));
 if (SLOPE.length) {
+  slopeLegend($('slope-legend'), SLOPE);
   $('slope').onclick = () => setSlope(!map.hasLayer(slope));
   setSlope(!!localStorage.getItem('go2-slope'));
 } else {
