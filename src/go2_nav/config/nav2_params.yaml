@@ -68,9 +68,9 @@ controller_server:
       batch_size: 1000
       iteration_count: 1
       motion_model: "Omni"
-      vx_max: 0.5
+      vx_max: 0.8
       vx_min: -0.3
-      vy_max: 0.3
+      vy_max: 0.4
       wz_max: 1.0
       # Wider sampling so faster sequences get tried, not just the previous one ± 0.2
       vx_std: 0.3
@@ -78,11 +78,11 @@ controller_server:
       wz_std: 0.5
       # A legged robot can brake hard; high limits let MPPI carry speed until late
       # instead of planning a long wheeled-style deceleration
-      ax_max: 2.5
-      ax_min: -2.5
-      ay_max: 2.5
-      ay_min: -2.5
-      az_max: 3.0
+      ax_max: 3.0
+      ax_min: -3.0
+      ay_max: 3.0
+      ay_min: -3.0
+      az_max: 4.0
       # Must exceed vx_max × horizon (1.5 m)
       prune_distance: 1.7
       # TF lookups wait up to this long. The Jetson's TF has stalls of up to ~0.5 s;
@@ -345,10 +345,10 @@ velocity_smoother:
     scale_velocities: False
     feedback: "OPEN_LOOP"
     # [vx, vy, wz]; keep within the MPPI limits above
-    max_velocity: [0.5, 0.3, 1.0]
+    max_velocity: [0.8, 0.4, 1.0]
     min_velocity: [-0.3, -0.3, -1.0]
-    max_accel: [2.5, 2.5, 3.0]
-    max_decel: [-2.5, -2.5, -3.0]
+    max_accel: [3.0, 3.0, 4.0]
+    max_decel: [-3.0, -3.0, -4.0]
     odom_topic: /odometry/filtered
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]

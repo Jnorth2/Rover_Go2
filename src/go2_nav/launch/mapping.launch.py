@@ -167,8 +167,8 @@ def generate_launch_description():
             ],
             parameters=[{
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
-                'require_rtk_fixed': True,
-                'max_horizontal_std': 0.10,
+                'require_rtk_fixed': False,
+                'max_horizontal_std': 0.20,
             }],
             condition=IfCondition(LaunchConfiguration('with_gps')),
         ),

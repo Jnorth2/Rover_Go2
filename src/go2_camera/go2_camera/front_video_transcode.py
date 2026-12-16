@@ -52,6 +52,20 @@ class FrontVideoTranscodeNode(Node):
         )
         self.get_logger().info('Subscribed to /frontvideostream (raw CDR mode)')
 
+        # Publish to videohub/inner to trigger a fresh 720p stream with SPS+PPS+IDR.
+        # The phone app does the same when it launches ({"1080p":"on"}).
+        # Use a short one-shot timer so the subscription is fully set up before the
+        # trigger fires and the encoder restarts.
+        self._videohub_pub = self.create_publisher(String, '/videohub/inner', 1)
+        # self._videohub_timer = self.create_timer(0.2, self._trigger_video_restart)
+
+    def _trigger_video_restart(self):
+        self._videohub_timer.cancel()
+        msg = String()
+        msg.data = '{"360p":"off", "1080p": "on"}'
+        self._videohub_pub.publish(msg)
+        self.get_logger().info(f'Sent videohub trigger: {msg.data}')
+
     def _start_pipeline(self):
         gs_ip = self.get_parameter('gs_ip').value
         gs_port = self.get_parameter('gs_port').value

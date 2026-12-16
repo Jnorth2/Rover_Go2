@@ -1,0 +1,12 @@
+/**:
+  ros__parameters:
+    general:
+      grab_resolution: 'SVGA'
+      grab_frame_rate: 30
+      pub_frame_rate: 15.0
+    depth:
+      depth_mode: 'NONE'
+    pos_tracking:
+      pos_tracking_enabled: false
+      publish_tf: false
+      publish_map_tf: false
