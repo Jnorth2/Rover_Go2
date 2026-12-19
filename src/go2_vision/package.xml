@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>go2_vision</name>
+  <version>0.0.0</version>
+  <description>URC targets in the camera images: YOLO objects and ArUco markers, placed on the map</description>
+  <maintainer email="jar3dnorth@gmail.com">jn2-alt</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <!-- The model needs one of: TensorRT (JetPack) + cuda-python, onnxruntime, or ultralytics -->
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

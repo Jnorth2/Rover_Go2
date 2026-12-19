@@ -2,6 +2,13 @@
 geographic_msgs/GeoPoint[] points
 # false: waypoints only say which way to go. true: every waypoint has to be reached.
 bool strict
+# At the goal: '' or 'gps' = stop there; 'aruco' = find an ArUco marker, 'object' = find an
+# object (go2_vision), and stop next to it
+string task
+# Marker id or object class to look for; '' = any
+string target
+# How far around the goal to search (m)
+float32 search_radius
 ---
 bool success
 # Why it didn't start

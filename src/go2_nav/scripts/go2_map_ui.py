@@ -39,7 +39,7 @@ from nav_msgs.msg import Path
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.time import Time
-from sensor_msgs.msg import NavSatFix
+from sensor_msgs.msg import CompressedImage, NavSatFix
 from std_msgs.msg import Empty, String
 from std_srvs.srv import Trigger
 
@@ -91,6 +91,14 @@ class MapUiNode(Node):
         self.create_subscription(Path, 'plan', self._plan_cb, 10)
         self.create_subscription(String, 'georef', self._georef_cb, LATCHED)
         self.create_subscription(String, 'route/status', self._route_cb, LATCHED)
+        self.create_subscription(String, 'vision/info', self._vision_cb, LATCHED)
+        self._vision = None          # latest vision/info
+        self._vision_at = 0.0
+        # Camera pictures only cross the network while the page shows them
+        self._camera_sub = None
+        self._camera_jpg = None      # (bytes, when)
+        self._camera_wanted = 0.0
+        self.create_timer(2.0, self._camera_tick)
         self._start = self.create_client(StartRoute, 'route/start')
         self._stop = self.create_client(Trigger, 'route/stop')
         # Lets the robot notice when the laptop is gone
@@ -99,10 +107,11 @@ class MapUiNode(Node):
         self.create_timer(0.1, self._pose_tick)
 
     # ---------------------------------------------------------------- commands (HTTP threads)
-    def start_route(self, points, strict):
+    def start_route(self, points, strict, task='gps', target='', radius=0.0):
         """Returns an error text or None."""
         req = StartRoute.Request(
-            points=[GeoPoint(latitude=lat, longitude=lon) for lat, lon in points], strict=strict)
+            points=[GeoPoint(latitude=lat, longitude=lon) for lat, lon in points], strict=strict,
+            task=task, target=target, search_radius=float(radius))
         res = self._call(self._start, req)
         if res is None:
             return ('No answer from the robot. Is navigation.launch.py running there with '
@@ -137,6 +146,30 @@ class MapUiNode(Node):
     def _route_cb(self, msg):
         with self._lock:
             self._route = json.loads(msg.data)
+
+    def _vision_cb(self, msg):
+        with self._lock:
+            self._vision, self._vision_at = json.loads(msg.data), time.monotonic()
+
+    def camera_jpg(self):
+        """Latest annotated camera picture (bytes) if it is fresh, else None."""
+        with self._lock:
+            self._camera_wanted = time.monotonic()
+            if self._camera_sub is None:
+                self._camera_sub = self.create_subscription(
+                    CompressedImage, 'vision/annotated/compressed', self._camera_cb, 1)
+            jpg = self._camera_jpg
+        return jpg[0] if jpg and time.monotonic() - jpg[1] < 3.0 else None
+
+    def _camera_cb(self, msg):
+        with self._lock:
+            self._camera_jpg = (bytes(msg.data), time.monotonic())
+
+    def _camera_tick(self):
+        with self._lock:
+            if self._camera_sub is not None and time.monotonic() - self._camera_wanted > 10.0:
+                self.destroy_subscription(self._camera_sub)
+                self._camera_sub, self._camera_jpg = None, None
 
     def _plan_cb(self, msg: Path):
         step = len(msg.poses) // 100 + 1
@@ -178,7 +211,9 @@ class MapUiNode(Node):
                 gps['used'] = gps['status'] >= 0 and gps['std'] <= g['max_std']
             out = {'gps': gps, 'pairs': g['pairs'], 'baseline': g.get('baseline'),
                    'aligned': False, 'have_pose': self._pose is not None,
-                   'trail_len': len(self._trail), 'route': route}
+                   'trail_len': len(self._trail), 'route': route,
+                   # vision/info is sent every 5 s while vision_node.py runs
+                   'vision': self._vision if time.monotonic() - self._vision_at < 12.0 else None}
             if geo is None or self._pose is None:
                 return out
             x, y, yaw = self._pose
@@ -236,6 +271,14 @@ PAGE = r"""<!doctype html>
   #offline { margin-top:8px; color:var(--warn); font-size:12px; }
   #slope-info { margin-top:8px; color:var(--muted); font-size:12px; }
   #slope-legend { color:var(--fg); }
+  .seg span { color:var(--muted); align-self:center; min-width:38px; }
+  #task-opts { margin-top:8px; display:grid; grid-template-columns:auto 1fr; gap:6px 8px; align-items:center; color:var(--muted); }
+  #task-opts input, #task-opts select { font:inherit; padding:3px 6px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--fg); min-width:0; }
+  #task-help { color:var(--muted); font-size:12px; margin-top:6px; }
+  #cam-box { margin-top:8px; }
+  #cam-box img { width:100%; border-radius:6px; display:block; background:#000; }
+  #cam-box div { color:var(--muted); font-size:12px; }
+  .found { background:#b35900; border-radius:4px; }
   #strict-row { display:flex; align-items:center; gap:6px; margin-top:8px; cursor:pointer; }
   #strict { flex:none; margin:0; accent-color:var(--route); }
   #strict-help { color:var(--muted); font-size:12px; }
@@ -262,13 +305,16 @@ PAGE = r"""<!doctype html>
   <div class="row"><span>GPS</span><b id="gps">–</b></div>
   <div class="row"><span>Alignment</span><b id="fit">–</b></div>
   <div class="row"><span>Trail</span><b id="trail">–</b></div>
+  <div class="row"><span>Camera</span><b id="vision">–</b></div>
   <div class="btns">
     <button id="follow">Follow: on</button>
     <button id="clear">Clear trail</button>
     <button id="slope" aria-pressed="false">Slope</button>
     <button id="buildings" aria-pressed="false">Buildings</button>
     <button id="view3d">3D</button>
+    <button id="camera" aria-pressed="false">Camera</button>
   </div>
+  <div id="cam-box" hidden><img id="cam-img" alt="What the robot's camera sees, with its finds marked"><div id="cam-note"></div></div>
   <div class="btns" id="areas"></div>
   <div id="offline" hidden>No internet: using the stored maps.</div>
   <div id="slope-info" hidden>
@@ -277,6 +323,15 @@ PAGE = r"""<!doctype html>
   </div>
   <div id="route">
     <h1>Route</h1>
+    <div class="btns seg"><span>Task</span>
+      <button id="task-gps" aria-pressed="true">GPS point</button><button id="task-aruco">ArUco</button><button id="task-object">Object</button>
+    </div>
+    <div id="task-opts" hidden>
+      <label for="target-aruco" id="label-aruco">Marker ID</label><input id="target-aruco" placeholder="any" inputmode="numeric" autocomplete="off">
+      <label for="target-object" id="label-object">Object</label><select id="target-object"><option value="">any</option></select>
+      <label for="radius">Search radius</label><span><input id="radius" type="number" min="1" max="50" step="1" value="10" style="width:5em"> m</span>
+    </div>
+    <div id="task-help"></div>
     <form id="gps-form">
       <input id="gps-input" placeholder="44.56726, -123.27433" aria-label="Goal latitude, longitude" autocomplete="off">
       <button>Set goal</button>
@@ -429,7 +484,78 @@ let legs = [];
 const all = () => goal ? [...wps, goal] : [...wps];
 const km = m => m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
 function note(text, cls = '') { $('note').textContent = text; $('note').className = cls; }
-function save() { localStorage.setItem('go2-route', JSON.stringify({ wps, goal, strict: $('strict').checked })); }
+function save() {
+  localStorage.setItem('go2-route', JSON.stringify({ wps, goal, strict: $('strict').checked, task,
+    aruco: $('target-aruco').value, object: $('target-object').value, radius: $('radius').value }));
+}
+
+// ---------------------------------------------------------------- task at the goal
+// gps: stop at it. aruco / object: look around, search the circle, stop next to the target.
+let task = 'gps';
+const TASK_HELP = {
+  gps: 'Stops at the goal.',
+  aruco: 'At the goal: looks around, then searches the circle, and stops within 1.5 m of the marker.',
+  object: 'At the goal: looks around, then searches the circle, and stops within 1.5 m of the object.',
+};
+const searchArea = L.circle([0, 0], { radius: 1, color: '#1a7f37', weight: 2, dashArray: '6 6', fillOpacity: .06, interactive: false });
+const spiral = L.polyline([], { color: '#1a7f37', weight: 2, opacity: .8, dashArray: '2 6', interactive: false }).addTo(map);
+let foundMarker = null;
+const radius = () => Math.min(50, Math.max(1, +$('radius').value || 10));
+const target = () => task === 'aruco' ? $('target-aruco').value.trim() : task === 'object' ? $('target-object').value : '';
+function targetName(t = task, x = target()) {
+  return t === 'aruco' ? (x ? `ArUco ${x}` : 'an ArUco marker') : t === 'object' ? (x || 'an object') : '';
+}
+function setTask(t) {
+  task = t;
+  for (const k of ['gps', 'aruco', 'object']) $('task-' + k).setAttribute('aria-pressed', k === t);
+  $('task-opts').hidden = t === 'gps';
+  for (const k of ['aruco', 'object']) $('target-' + k).hidden = $('label-' + k).hidden = k !== t;
+  $('task-help').textContent = TASK_HELP[t];
+  drawSearch();
+}
+function drawSearch() {
+  if (goal && task !== 'gps') searchArea.setLatLng(goal).setRadius(radius()).addTo(map); else searchArea.remove();
+}
+function setClasses(names) {
+  const sel = $('target-object'), keep = sel.value;
+  const have = [...sel.options].map(o => o.value).slice(1);
+  if (JSON.stringify(have) === JSON.stringify(names)) return;
+  sel.replaceChildren(new Option('any', ''), ...names.map(n => new Option(n, n)));
+  sel.value = names.includes(keep) ? keep : '';
+}
+for (const k of ['gps', 'aruco', 'object']) $('task-' + k).onclick = () => { if (!running) { setTask(k); save(); hint(); } };
+for (const id of ['target-aruco', 'target-object', 'radius']) $(id).onchange = () => { drawSearch(); save(); };
+$('radius').oninput = drawSearch;
+
+function showFound(f) {
+  if (!f) { foundMarker?.remove(); foundMarker = null; return; }
+  const text = `${f.label ? (task === 'aruco' ? 'ArUco ' + f.label : f.label) : 'Target'}${f.distance != null ? `, ${f.distance} m from the robot` : ''}`;
+  if (!foundMarker) foundMarker = L.marker([f.lat, f.lon], { zIndexOffset: 900, icon: L.divIcon({
+    className: '', iconSize: [24, 24], html: '<span class="pin found">★</span>' }) }).addTo(map).bindTooltip('', { direction: 'top' });
+  foundMarker.setLatLng([f.lat, f.lon]).setTooltipContent(text);
+}
+
+// What the robot's camera sees, with its finds drawn in, while the button is on
+let camTimer = null, camUrl = null;
+async function camTick() {
+  try {
+    const r = await fetch('/camera.jpg', { cache: 'no-store' });
+    if (r.status === 200) {
+      const url = URL.createObjectURL(await r.blob());
+      $('cam-img').src = url; $('cam-img').hidden = false; $('cam-note').textContent = '';
+      if (camUrl) URL.revokeObjectURL(camUrl);
+      camUrl = url;
+    } else { $('cam-img').hidden = true; $('cam-note').textContent = 'No picture from the robot (vision_node.py, use_vision:=true).'; }
+  } catch (e) { $('cam-note').textContent = 'UI server not reachable'; }
+  camTimer = setTimeout(camTick, 500);
+}
+$('camera').onclick = () => {
+  const on = $('cam-box').hidden;
+  $('cam-box').hidden = !on;
+  $('camera').setAttribute('aria-pressed', on);
+  clearTimeout(camTimer);
+  if (on) camTick();
+};
 function setStrict(on) {
   $('strict').checked = on;
   $('strict-help').textContent = on ? 'Follows the lines and stops if it can\'t reach a waypoint.'
@@ -444,6 +570,7 @@ function routeLength() { const p = ahead(); return p.slice(1).reduce((d, q, i) =
 function drawLegs() {
   const p = ahead();
   legs.forEach((l, i) => l.setLatLngs(p[i + 1] ? [p[i], p[i + 1]] : []));
+  drawSearch();
   const d = routeLength();
   $('length').textContent = p.length > 1 ? `${km(d)}, about ${Math.max(1, Math.round(d / SPEED / 60))} min` : '';
 }
@@ -484,7 +611,8 @@ function render() {
 function buttons() {
   $('go').disabled = running || !goal || !here;
   $('stop').disabled = !running;
-  for (const id of ['clear-route', 'tool-goal', 'tool-wp', 'gps-input', 'strict']) $(id).disabled = running;
+  for (const id of ['clear-route', 'tool-goal', 'tool-wp', 'gps-input', 'strict', 'target-aruco', 'target-object', 'radius',
+                    'task-gps', 'task-aruco', 'task-object']) $(id).disabled = running;
   $('gps-form').querySelector('button').disabled = running;
 }
 
@@ -539,16 +667,18 @@ $('gps-form').onsubmit = e => {
   if (here) map.fitBounds(L.latLngBounds([here, p]).pad(0.2), { maxZoom: 19 }); else map.setView(p, 17);
 };
 
-$('clear-route').onclick = () => { wps = []; goal = null; setTool(null); edited(); };
+$('clear-route').onclick = () => { wps = []; goal = null; spiral.setLatLngs([]); showFound(null); setTool(null); edited(); };
 $('go').onclick = async () => {
   // Continue an interrupted route from its next point; walk a finished one again
   const again = goal.done, pts = all().filter(p => again || !p.done);
   for (const p of pts) p.done = false;
   wps = pts.slice(0, -1); save(); setTool(null); render();
   const n = wps.length, strict = $('strict').checked;
-  if (!confirm(`Send the Go2 ${km(routeLength())} to the goal${n ? ` through ${n} ${strict ? 'strict' : 'suggested'} waypoint${n > 1 ? 's' : ''}` : ''}?`)) return;
+  if (task === 'aruco' && target() && !/^\d+$/.test(target())) return note('The marker ID is a number, or leave it empty for any marker.', 'warn');
+  const search = task === 'gps' ? '' : `, then search ${radius()} m around it for ${targetName()}`;
+  if (!confirm(`Send the Go2 ${km(routeLength())} to the goal${n ? ` through ${n} ${strict ? 'strict' : 'suggested'} waypoint${n > 1 ? 's' : ''}` : ''}${search}?`)) return;
   try {
-    const r = await (await post('/route', { points: pts.map(p => [p.lat, p.lng]), strict })).json();
+    const r = await (await post('/route', { points: pts.map(p => [p.lat, p.lng]), strict, task, target: target(), radius: radius() })).json();
     if (r.error) note(r.error, 'warn');
   } catch (e) { note('Could not reach the UI server', 'warn'); }
 };
@@ -564,14 +694,24 @@ function syncRoute(r) {
   const was = running;
   running = r.state === 'running';
   if (!running && !was) return;
-  const key = `${r.id}/${r.idx}/${r.state}`;
+  const key = `${r.id}/${r.idx}/${r.state}/${r.phase}`;
   if (key !== syncKey) {
     syncKey = key;
     const pts = r.points.map(([lat, lng], i) => ({ lat, lng, done: i < r.idx }));
     goal = pts.pop(); wps = pts;
-    setStrict(r.strict); save(); render();
+    setStrict(r.strict);
+    if (r.task) {
+      setTask(r.task);
+      if (r.task === 'aruco') $('target-aruco').value = r.target;
+      if (r.task === 'object') { if (r.target && ![...$('target-object').options].some(o => o.value === r.target)) $('target-object').append(new Option(r.target, r.target)); $('target-object').value = r.target; }
+      if (r.task !== 'gps') $('radius').value = r.radius;
+    }
+    save(); render();
   }
-  if (running) {
+  spiral.setLatLngs(r.search ?? []);
+  showFound(r.found);
+  if (running && r.phase && r.phase !== 'route') note(r.msg, '');
+  else if (running) {
     const to = r.idx < wps.length ? `waypoint ${r.idx + 1} of ${wps.length}` : 'the goal';
     note(`Walking to ${to}${r.remaining === null ? '' : `, ${km(r.remaining)} left`}.${r.msg ? ' ' + r.msg + '.' : ''}`, r.msg ? 'warn' : '');
   } else if (r.state === 'failed') note(`Route failed. ${r.msg}, then press Go to continue.`, 'warn');
@@ -581,6 +721,9 @@ function syncRoute(r) {
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('go2-route')) ?? {}; } catch (e) {}
 wps = saved.wps ?? []; goal = saved.goal ?? null; setStrict(!!saved.strict);
+$('target-aruco').value = saved.aruco ?? ''; $('radius').value = saved.radius ?? 10;
+if (saved.object) { $('target-object').append(new Option(saved.object, saved.object)); $('target-object').value = saved.object; }
+setTask(['aruco', 'object'].includes(saved.task) ? saved.task : 'gps');
 render(); hint();
 
 const GPS_STATUS = { '-1': 'no fix', '0': 'fix', '1': 'SBAS', '2': 'RTK fixed' };
@@ -593,6 +736,10 @@ async function tick() {
     set('gps', g.status === undefined ? 'no messages' :
         `${GPS_STATUS[g.status] ?? g.status}, ±${(g.std * 100).toFixed(1)} cm${g.used === false ? ' (not used)' : ''}`);
     set('trail', `${s.trail_len} pts`);
+    const v = s.vision;
+    set('vision', !v ? 'vision not running' : !v.camera ? 'no camera info' :
+        `${v.fps} fps${v.objects ? '' : ', markers only'}`, v && v.camera && v.fps > 0 ? '' : 'warn');
+    if (v?.classes?.length) setClasses(v.classes);
     if (!s.have_pose) set('status', 'Waiting for map → base_link TF', 'warn');
     else if (!s.aligned) {
       const b = s.baseline != null ? `, ${s.baseline.toFixed(1)} m travelled` : '';
@@ -623,15 +770,19 @@ tick();
 
 
 def parse_route(body):
-    """{"points": [[lat, lon], ...], "strict": bool}, last point is the goal
-    → [(lat, lon)], strict"""
+    """{"points": [[lat, lon], ...], "strict": bool, "task", "target", "radius"}, last point
+    is the goal → [(lat, lon)], strict, task, target, radius"""
     data = json.loads(body)
     points = [(float(lat), float(lon)) for lat, lon in data['points']]
     if not 1 <= len(points) <= MAX_ROUTE_POINTS:
         raise ValueError(f'needs 1 to {MAX_ROUTE_POINTS} points')
     if not all(abs(lat) <= 90 and abs(lon) <= 180 for lat, lon in points):   # also NaN
         raise ValueError('coordinates out of range')
-    return points, bool(data.get('strict', False))
+    task = data.get('task') or 'gps'
+    if task not in ('gps', 'aruco', 'object'):
+        raise ValueError(f'unknown task {task}')
+    return (points, bool(data.get('strict', False)), task, str(data.get('target') or '')[:40],
+            float(data.get('radius') or 0.0))
 
 
 def make_handler(node: MapUiNode):
@@ -680,6 +831,9 @@ def make_handler(node: MapUiNode):
         def do_GET(self):
             if self.path in ('/', '/index.html'):
                 self._send(200, page, 'text/html; charset=utf-8')
+            elif self.path.startswith('/camera.jpg'):
+                jpg = node.camera_jpg()
+                self._send(200 if jpg else 204, jpg or b'', 'image/jpeg')
             elif self.path == '/state':
                 self._send(200, json.dumps(node.state()), 'application/json')
             elif self.path in files:
@@ -724,11 +878,11 @@ def make_handler(node: MapUiNode):
                 node.clear_trail()
             elif self.path == '/route':
                 try:
-                    points, strict = parse_route(body)
+                    points, strict, task, target, radius = parse_route(body)
                 except (ValueError, TypeError, KeyError) as e:
                     self._send(400, json.dumps({'error': f'Bad route: {e}'}), 'application/json')
                     return
-                error = node.start_route(points, strict)
+                error = node.start_route(points, strict, task, target, radius)
             elif self.path == '/route/stop':
                 error = node.stop_route()
             else:

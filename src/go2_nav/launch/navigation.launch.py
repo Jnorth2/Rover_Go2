@@ -117,6 +117,21 @@ def generate_launch_description():
                         'in ~/.ros/go2_elevation on this machine',
         ),
         DeclareLaunchArgument(
+            'use_vision', default_value='false',
+            choices=['true', 'false'],
+            description='Find URC objects (YOLO model) and ArUco markers in the D435 images '
+                        '(go2_vision), for the ArUco and Object tasks of the web map',
+        ),
+        DeclareLaunchArgument(
+            'vision_model', default_value='~/yolo/best.engine',
+            description='YOLO model for use_vision: .engine (TensorRT, built on this Jetson '
+                        'with yolo/jetson/build_engine.sh), .onnx or .pt',
+        ),
+        DeclareLaunchArgument(
+            'marker_size', default_value='0.20',
+            description='ArUco marker side in metres (the black square), for its distance',
+        ),
+        DeclareLaunchArgument(
             'route_link_timeout', default_value='5.0',
             description='Stop a GPS route when the groundstation has not been heard for '
                         'this long (s). 0 = finish the route without it; nothing on the '
@@ -208,6 +223,20 @@ def generate_launch_description():
                     LaunchConfiguration('route_link_timeout'), value_type=float),
             }],
             condition=IfCondition(LaunchConfiguration('with_gps')),
+        ),
+
+        # URC objects and ArUco markers in the camera images → vision/detections
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource([
+                PathJoinSubstitution([
+                    FindPackageShare('go2_vision'), 'launch', 'vision.launch.py',
+                ]),
+            ]),
+            launch_arguments={
+                'model': LaunchConfiguration('vision_model'),
+                'marker_size': LaunchConfiguration('marker_size'),
+            }.items(),
+            condition=IfCondition(LaunchConfiguration('use_vision')),
         ),
 
         # Terrain slope around the robot → /elevation_prior, for the global costmap

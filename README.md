@@ -226,6 +226,38 @@ With **Strict waypoints** checked, the robot keeps to the lines between points a
 obstacles allow and has to get within 1.5 m (`strict_waypoint_radius`) of every waypoint.
 If it can't reach one, it stops there and the page says so.
 
+#### Tasks: GPS point, ArUco marker, object (URC)
+
+**Task** above the goal picks what happens at the goal:
+
+| Task | What the robot does | Done when |
+|------|---------------------|-----------|
+| **GPS point** | Walks the route to the goal | Within 2 m of it ("At the GPS point: 0.4 m from it") |
+| **ArUco** | Walks to the goal, turns once on the spot, then walks a spiral out to the search radius + 2 m, looking for the marker. Leave **Marker ID** empty for any marker | Within 1.5 m of the marker |
+| **Object** | The same, looking for the object picked under **Object** (or any of them) | Within 1.5 m of the object |
+
+Type the GPS point you were given, pick the task, set **Search radius** (the 5–15 m given
+with the point; the page draws it as a green circle) and press **Go**. While it runs the page
+draws the search spiral, says what the robot is doing, and puts a ★ where it found the
+target. Once it has seen the target 3 times within 3 s, at the same spot (within 1.5 m), it
+leaves the spiral and walks to it. Targets seen more than 3 m outside the circle are
+ignored. If the spiral ends with nothing found, the task fails and says so.
+
+The ArUco and Object tasks need the camera detector on the robot:
+`navigation.launch.py with_gps:=true use_vision:=true` (see
+[go2_vision](src/go2_vision/README.md) for building the model on the Jetson). **Camera** on
+the page shows what the detector sees, twice a second.
+
+The robot stops 1.5 m from a target to leave room under the 2 m rule for errors in the
+detection and in localization. Change it with `ros2 param set /route_follower arrive_distance 1.8`.
+The other task settings on the same node are `search_spacing` (3 m between turns of the spiral),
+`search_margin` (2 m past the radius), `confirm_count` / `confirm_window` / `cluster_radius`
+(3 sightings, 3 s, 1.5 m), `min_confidence` (0.5) and `look_around` (turn on the spot first).
+
+**For GPS points, the 2 m is only as good as the GPS.** The robot gets within about 0.3 m of
+where it thinks the point is, but the RTK base surveys its own position in, which can be 1–2 m
+off. A base set up on a surveyed point, or with its position typed in, removes that error.
+
 **Slope** shows how steep the ground is as a heat map, from pale yellow (flat) to dark red
 (45° and more), to help place waypoints. Small slopes get more of the colours, so a
 difference between 2° and 5° shows.
@@ -297,6 +329,9 @@ rest so the TF tree is complete when the costmaps activate.
 | `use_camera` | `true` | D435 driver, RGB-D in RTAB-Map and visual odometry in the EKF |
 | `with_gps` | `false` | RTK GPS rover, map ↔ GPS alignment (`/georef`) and GPS routes |
 | `route_link_timeout` | `5.0` | Stop a GPS route when the laptop hasn't been heard for this long (s); `0` = finish without it |
+| `use_vision` | `false` | Camera detector for the ArUco and Object tasks ([go2_vision](src/go2_vision/README.md)) |
+| `vision_model` | `~/yolo/best.engine` | YOLO model for `use_vision`: `.engine` built on the Jetson, `.onnx` or `.pt` |
+| `marker_size` | `0.20` | ArUco marker side (m, the black square); check the year's rules |
 | `use_elevation_prior` | `false` | Terrain slope from lidar surveys in the global costmap ([go2_elevation](src/go2_elevation/README.md)); needs `with_gps` |
 | `params_file` | `go2_nav/config/nav2_params.yaml` | Nav2 parameters |
 | `nav2_start_delay` | `5.0` | Seconds before Nav2 starts |
@@ -315,8 +350,11 @@ sudo apt install ros-jazzy-navigation2 ros-jazzy-rtabmap-ros ros-jazzy-geographi
 After pulling, rebuild so the new launch and config files are installed:
 
 ```bash
-colcon build --symlink-install --packages-select go2_control_interface go2_elevation go2_nav go2_control
+colcon build --symlink-install --packages-select go2_control_interface go2_elevation go2_vision go2_nav go2_control
 ```
+
+For `use_vision`, also `pip install cuda-python` (same major version as CUDA, see
+`nvcc --version`) and the TensorRT engine; see [go2_vision](src/go2_vision/README.md).
 
 ## Groundstation laptop setup
 
@@ -392,7 +430,18 @@ Zenoh port       7447             (TCP, both sides)
 | `scripts/go2_map_ui.py` | Groundstation: web map, shows the robot and sends waypoint routes |
 | `web/3d.html`, `web/3d.js` | 3D view of the web map |
 | `scripts/georef_node.py` | Go2: how the map frame lies on the earth → `/georef` |
-| `scripts/route_node.py` | Go2: walks the routes through Nav2 (`/route/...`) |
+| `scripts/route_node.py` | Go2: walks the routes through Nav2 and runs the search tasks (`/route/...`) |
 | `config/nav2_params.yaml` | Nav2 parameters |
 | `config/rtabmap_mapping.yaml`, `config/rtabmap_camera.yaml` | RTAB-Map parameters |
 | `config/groundstation_navigation.rviz` | RViz layout with Nav2 panel and goal tools |
+
+### src/go2_vision/
+
+See its [README](src/go2_vision/README.md).
+
+| File | Purpose |
+|------|---------|
+| `scripts/vision_node.py` | Go2: finds URC objects and ArUco markers in the camera images and places them on the map (`/vision/...`) |
+| `go2_vision/yolo.py` | Runs the YOLO model with TensorRT, ONNX Runtime or Ultralytics |
+| `go2_vision/aruco.py` | ArUco detection and marker position |
+| `launch/vision.launch.py` | Starts `vision_node.py`; included by `navigation.launch.py use_vision:=true` |

@@ -14,6 +14,7 @@
   <exec_depend>go2_control</exec_depend>
   <exec_depend>go2_control_interface</exec_depend>
   <exec_depend>go2_elevation</exec_depend>
+  <exec_depend>go2_vision</exec_depend>
   <exec_depend>go2_odom</exec_depend>
   <exec_depend>go2_camera</exec_depend>
   <exec_depend>go2_description</exec_depend>
