@@ -1,0 +1,6 @@
+runs/
+data/
+*.pt
+*.onnx
+*.engine
+.ultralytics/

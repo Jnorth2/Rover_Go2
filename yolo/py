@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Run the YOLO venv python cleanly:
+#  - drop the ROS PYTHONPATH (set by sourced ROS workspaces) so it can't shadow venv packages
+#  - use a project-local Ultralytics settings dir, so the global one (runs_dir -> ~/college/...) is not used
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export YOLO_CONFIG_DIR="$here/.ultralytics"
+exec env -u PYTHONPATH "$HOME/.venvs/yolo/bin/python" "$@"
