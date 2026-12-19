@@ -397,7 +397,7 @@ Zenoh port       7447             (TCP, both sides)
 |------|---------|
 | `router.json5` | Jetson Zenoh router config |
 | `bridge.json5` | zenoh-bridge-ros2dds client config |
-| `cyclonedds.xml` | CycloneDDS interface config (enP8p1s0) |
+| `cyclonedds.xml` | CycloneDDS config: interface (enP8p1s0) and room for 100 ROS processes |
 | `go2_relay.py` | Relay: bare DDS → ROS2 node |
 | `zenoh-router.service` | Systemd unit for the Zenoh router |
 | `zenoh-bridge.service` | Systemd unit for zenoh-bridge-ros2dds |

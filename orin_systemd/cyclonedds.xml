@@ -1,3 +1,9 @@
 <CycloneDDS><Domain><General><Interfaces>
     <NetworkInterface name="enP8p1s0" priority="default" multicast="default" />
-</Interfaces></General></Domain></CycloneDDS>
+</Interfaces></General>
+<!-- Each ROS process takes one participant index; ROS's default allows 32 per computer.
+     navigation.launch.py with use_vision starts ~26, plus the relay, the ros2 daemon and
+     any ros2 topic echo: over 32 the last nodes to start fail with "Failed to find a free
+     participant index". -->
+<Discovery><MaxAutoParticipantIndex>100</MaxAutoParticipantIndex></Discovery>
+</Domain></CycloneDDS>
