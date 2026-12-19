@@ -353,8 +353,10 @@ After pulling, rebuild so the new launch and config files are installed:
 colcon build --symlink-install --packages-select go2_control_interface go2_elevation go2_vision go2_nav go2_control
 ```
 
-For `use_vision`, also `pip install cuda-python` (same major version as CUDA, see
-`nvcc --version`) and the TensorRT engine; see [go2_vision](src/go2_vision/README.md).
+For `use_vision`, also `pip install --user --break-system-packages "cuda-bindings==13.2.*"`
+(the CUDA version from `nvcc --version`) and the TensorRT engine; see
+[go2_vision](src/go2_vision/README.md). Not `cuda-python`: it pulls in NumPy 2, which breaks
+OpenCV and cv_bridge.
 
 ## Groundstation laptop setup
 

@@ -49,10 +49,12 @@ rsync -av --mkpath --progress --prune-empty-dirs --include='*/' --include=slope.
       Then on the Jetson:
 
 ```bash
-nvcc --version                         # CUDA major version, e.g. 13
-pip install "cuda-python==13.*"        # same major version as CUDA
-python3 -c "import tensorrt; print(tensorrt.__version__)"   # part of JetPack
-sudo nvpmodel -m 0 && sudo jetson_clocks
+nvcc --version                         # CUDA version, 13.2 on 2026-12-19
+# NOT cuda-python: it pulls in NumPy 2 (into ~/.local), which breaks OpenCV and cv_bridge
+pip install --user --break-system-packages "cuda-bindings==13.2.*"
+python3 -c "import numpy, cuda.bindings.runtime, tensorrt; print(numpy.__version__, tensorrt.__version__)"   # NumPy 1.x
+nvidia-smi                             # must list the GPU; if not, cold boot (see Good to know)
+grep -n POWER_MODEL /etc/nvpmodel.conf # pick the fastest mode; mode 0 may be 15 W, slower than 25 W
 ~/zenoh_setup/yolo/jetson/build_engine.sh ~/yolo/best.onnx  # → ~/yolo/best.engine, prints its speed
 ```
 
@@ -117,3 +119,6 @@ ros2 launch go2_nav groundstation_navigation.launch.py
 - The RTK base surveys itself in, so terrain and typed coordinates can be 1-2 m off, differently
   after each setup.
 - Water looks flat to the terrain prior. Buildings and trees are not in it.
+- The GPU sometimes doesn't start at boot (`nvidia-smi`: "No devices were found"; `sudo dmesg |
+  grep nvgpu`: "ACR bootstrap failed"). Then there's no TensorRT and no ZED. Shut down, unplug for
+  10 s, start again.

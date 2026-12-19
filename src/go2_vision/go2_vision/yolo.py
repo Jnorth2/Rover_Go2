@@ -2,7 +2,7 @@
 YOLO object detection (YOLOv8/YOLO11 output layout) with one of three backends:
 
     tensorrt     a .engine built on the Jetson (build_engine.sh). Needs the tensorrt Python
-                 package (JetPack) and cuda-python. No PyTorch.
+                 package (JetPack) and cuda-bindings. No PyTorch.
     onnxruntime  a .onnx; uses CUDA/TensorRT if onnxruntime has them, else the CPU (slow).
     ultralytics  anything Ultralytics loads (.pt, .engine, .onnx). Needs ultralytics and torch.
 
@@ -87,7 +87,7 @@ class TensorRTBackend:
     def __init__(self, path):
         import tensorrt as trt
         try:
-            from cuda.bindings import runtime as cudart       # cuda-python 12.6 and later
+            from cuda.bindings import runtime as cudart       # cuda-bindings (12.6 and later)
         except ImportError:
             from cuda import cudart                           # older cuda-python
         self._cudart = cudart

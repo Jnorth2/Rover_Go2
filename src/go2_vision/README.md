@@ -23,7 +23,8 @@ version it was built with, so never copy one over):
 # laptop
 scp yolo/runs/weights/best.onnx northjar@192.168.123.99:~/yolo/
 # Jetson
-sudo nvpmodel -m 0 && sudo jetson_clocks
+nvidia-smi                      # must list the GPU (it sometimes fails to start at boot)
+sudo jetson_clocks              # optional: full clocks for the build and its speed test
 ~/zenoh_setup/yolo/jetson/build_engine.sh ~/yolo/best.onnx     # writes ~/yolo/best.engine
 ```
 
@@ -31,7 +32,7 @@ sudo nvpmodel -m 0 && sudo jetson_clocks
 
 | File | Runs with | Needs on the Jetson |
 |------|-----------|---------------------|
-| `.engine` (default `~/yolo/best.engine`) | TensorRT | TensorRT's Python package (part of JetPack) and `pip install cuda-python` with the same major version as CUDA (`nvcc --version`) |
+| `.engine` (default `~/yolo/best.engine`) | TensorRT | TensorRT's Python package (part of JetPack) and `pip install --user --break-system-packages "cuda-bindings==13.2.*"`, the CUDA version from `nvcc --version`. **Not `cuda-python`**: it pulls in NumPy 2, which breaks OpenCV and cv_bridge |
 | `.onnx` | ONNX Runtime | `onnxruntime-gpu` for Jetson; on the CPU it takes about 75 ms a frame on the laptop, slower on the Jetson |
 | `.pt` | Ultralytics | `ultralytics` with NVIDIA's Jetson PyTorch |
 
