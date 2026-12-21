@@ -135,7 +135,8 @@ class TensorRTBackend:
         host[...] = blob.astype(host.dtype)
         self._check(cudart.cudaMemcpyAsync(device, host.ctypes.data, host.nbytes,
                                            kind.cudaMemcpyHostToDevice, self._stream))
-        self._context.execute_async_v3(self._stream)
+        if not self._context.execute_async_v3(self._stream):     # else the last result would come back
+            raise RuntimeError('TensorRT could not run the model')
         out, out_device, _ = self._buffers[self._output]
         self._check(cudart.cudaMemcpyAsync(out.ctypes.data, out_device, out.nbytes,
                                            kind.cudaMemcpyDeviceToHost, self._stream))

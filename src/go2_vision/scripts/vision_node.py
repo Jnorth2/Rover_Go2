@@ -29,7 +29,7 @@ import tf2_ros
 from rclpy.duration import Duration
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, CompressedImage, Image
 from std_msgs.msg import String
@@ -101,7 +101,7 @@ class VisionNode(Node):
         self._frame = None       # latest color image message, not yet processed
         self._depth = None       # latest depth message
         self._K = self._dist = None
-        self._stats = {'frames': 0, 'ms': 0.0, 'since': time.monotonic()}
+        self._stats = {'frames': 0, 'failed': 0, 'ms': 0.0, 'model_ms': 0.0, 'since': time.monotonic()}
         self._annotated_at = 0.0
 
         self._yolo = None
@@ -119,7 +119,9 @@ class VisionNode(Node):
         self._det_pub = self.create_publisher(String, 'vision/detections', 10)
         self._info_pub = self.create_publisher(String, 'vision/info', LATCHED)
         self._img_pub = self.create_publisher(CompressedImage, 'vision/annotated/compressed', 1)
-        qos = qos_profile_sensor_data
+        # Reliable, newest only: a 848x480 image is ~1.2 MB, sent in many fragments. Best effort
+        # drops the whole image when one fragment is lost, which on the robot was nearly all of them.
+        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.create_subscription(Image, self.param('image_topic'), self._image_cb, qos)
         self.create_subscription(CameraInfo, self.param('camera_info_topic'), self._info_cb, qos)
         if self.param('depth_topic'):
@@ -159,9 +161,12 @@ class VisionNode(Node):
                 self._process(msg, depth)
             except Exception as e:       # noqa: BLE001 - keep going with the next frame
                 self.get_logger().error(f'Frame failed: {e}', throttle_duration_sec=5.0)
-            spent = time.monotonic() - start
-            self._stats['frames'] += 1
-            self._stats['ms'] += spent * 1000
+                self._stats['failed'] += 1
+                spent = time.monotonic() - start
+            else:
+                spent = time.monotonic() - start
+                self._stats['frames'] += 1
+                self._stats['ms'] += spent * 1000
             time.sleep(max(0.0, 1.0 / max(self.param('rate'), 0.1) - spent))
 
     def _process(self, msg, depth_msg):
@@ -181,7 +186,10 @@ class VisionNode(Node):
                 found.append({'kind': 'aruco', 'label': str(marker), 'conf': 1.0,
                               'box': [x1, y1, x2, y2], 'cam': pos, 'source': 'pnp' if pos is not None else None})
         if self._yolo is not None:
-            for d in self._yolo.detect(bgr):
+            t = time.monotonic()
+            detections = self._yolo.detect(bgr)
+            self._stats['model_ms'] += (time.monotonic() - t) * 1000
+            for d in detections:
                 pos, source = self._object_position(d.box, depth, K, bgr.shape, cam)
                 found.append({'kind': 'object', 'label': d.name, 'conf': d.conf, 'box': list(d.box),
                               'cam': pos, 'source': source, 'in_map': source == 'ground'})
@@ -274,18 +282,20 @@ class VisionNode(Node):
         s, now = self._stats, time.monotonic()
         fps = s['frames'] / (now - s['since'])
         ms = s['ms'] / s['frames'] if s['frames'] else 0.0
-        if s['frames'] == 0:
+        model_ms = s['model_ms'] / s['frames'] if s['frames'] else 0.0
+        if s['frames'] + s['failed'] == 0:
             self.get_logger().warn(f'No images on {self.param("image_topic")}', throttle_duration_sec=30.0)
-        self._stats = {'frames': 0, 'ms': 0.0, 'since': now}
-        self._publish_info(fps, ms)
+        self._stats = {'frames': 0, 'failed': 0, 'ms': 0.0, 'model_ms': 0.0, 'since': now}
+        self._publish_info(fps, ms, model_ms, s['failed'])
 
-    def _publish_info(self, fps, ms):
+    def _publish_info(self, fps, ms, model_ms=0.0, failed=0):
         self._info_pub.publish(String(data=json.dumps({
             'objects': self._yolo is not None, 'aruco': self._aruco is not None,
             'classes': list(self._yolo.names.values()) if self._yolo else [],
             'backend': self._yolo.backend if self._yolo else None,
             'model': self.param('model'), 'aruco_dictionary': self.param('aruco_dictionary'),
             'marker_size': self.param('marker_size'), 'fps': round(fps, 1), 'ms': round(ms, 1),
+            'model_ms': round(model_ms, 1), 'failed': failed,
             'camera': self._K is not None})))
 
     def destroy_node(self):
