@@ -26,7 +26,7 @@ def generate_launch_description():
         # Twist diagonal [vx, vy, vz, vroll, vpitch, vyaw] in (m/s)² / (rad/s)².
         Node(
             package='go2_odom',
-            executable='odom_covariance_node.py',
+            executable='odom_covariance_node',   # C++; .py is the old version
             name='odom_covariance_node',
             output='screen',
             remappings=[
@@ -46,7 +46,7 @@ def generate_launch_description():
         # orientation_covariance_diag < 0 signals "orientation not provided" (REP-145).
         Node(
             package='go2_odom',
-            executable='imu_covariance_node.py',
+            executable='imu_covariance_node',    # C++; .py is the old version
             name='imu_covariance_node',
             output='screen',
             remappings=[
