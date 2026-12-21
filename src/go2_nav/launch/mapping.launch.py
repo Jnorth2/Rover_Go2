@@ -197,7 +197,7 @@ def generate_launch_description():
             # launch's default 5 s before SIGTERM/SIGKILL, corrupting the .db.
             sigterm_timeout='120',
             sigkill_timeout='120',
-            ros_arguments=['--log-level', 'rgbd_odometry:=warn'],   # add this
+            ros_arguments=['--log-level', 'rtabmap:=warn'],   # add this
 
             condition=IfCondition(LaunchConfiguration('delete_db_on_start')),
         ),
@@ -214,7 +214,7 @@ def generate_launch_description():
             # launch's default 5 s before SIGTERM/SIGKILL, corrupting the .db.
             sigterm_timeout='120',
             sigkill_timeout='120',
-            ros_arguments=['--log-level', 'rgbd_odometry:=warn'],   # add this
+            ros_arguments=['--log-level', 'rtabmap:=warn'],   # add this
             condition=UnlessCondition(LaunchConfiguration('delete_db_on_start')),
         ),
 
