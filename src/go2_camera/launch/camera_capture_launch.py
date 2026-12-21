@@ -29,13 +29,13 @@ def generate_launch_description():
             "enable_gyro": False,
             "enable_infra1": False,
             "enable_infra2": False,
-            "enable_rgbd": True,
+            "enable_rgbd": False,
 
             "enable_sync": True,
 
             #Point cloud
-            "pointcloud.enable": True,
-            "pointcloud__neon_.enable": True,
+            "pointcloud.enable": False,
+            "pointcloud__neon_.enable": False,
             "pointcloud__neon_.stream_filter": 2,
             "pointcloud.stream_filter": 2,
             "align_depth.enable": True,
@@ -100,8 +100,8 @@ def generate_launch_description():
             'cap_framerate': 15,
             'speed_preset': 'ultrafast',
             'bitrate': 4000,
-            'stream_width': 1920,
-            'stream_height': 1080,
+            'stream_width': 848,
+            'stream_height': 480,
             'fec_percentage': 30,
             'udp_host': ARM_IP,
             'udp_port': 42074,

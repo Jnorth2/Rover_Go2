@@ -76,6 +76,8 @@ def generate_launch_description():
                 'odom_frame_id': 'odom',
                 'publish_tf': False,
                 'approx_sync': True,
+                'Odom/ImageDecimation': '2',   # work on a half-size image
+                'Vis/MaxFeatures': '500',      # default 1000
                 'wait_for_transform': 0.2,
                 # Re-initialize on the next frame after tracking is lost; only
                 # velocity is fused, so the pose jump on reset doesn't matter.
@@ -87,6 +89,7 @@ def generate_launch_description():
                 ('rgb/camera_info', '/camera/d435/color/camera_info'),
                 ('odom',            '/camera/d435/visual_odom'),
             ],
+            ros_arguments=['--log-level', 'rgbd_odometry:=warn'], 
             condition=IfCondition(LaunchConfiguration('use_visual_odom')),
         ),
 

@@ -43,7 +43,7 @@ rtabmap:
     # 3D occupancy (OctoMap: /octomap_full, /octomap_occupied_space). The 2D /map
     # is still published as a projection. The 3D point cloud map is /cloud_map,
     # or /mapData for the rtabmap_rviz_plugins MapCloud display.
-    Grid/3D: "true"
+    Grid/3D: "false"
     Grid/RangeMax: "20"
     Grid/NormalsSegmentation: "true"
     Grid/NormalK: "20"

@@ -230,7 +230,7 @@ global_costmap:
       width: 40
       height: 40
       # Matches RTAB-Map Grid/CellSize
-      resolution: 0.05
+      resolution: 0.1
       footprint: "[[0.38, 0.22], [0.38, -0.22], [-0.38, -0.22], [-0.38, 0.22]]"
       footprint_padding: 0.03
       # The map starts empty, so plans have to cross unknown space
